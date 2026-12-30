@@ -46,13 +46,24 @@ public abstract class StorageTerminalBlockEntityMixin {
         }
 
         final BlockPos worldPosition = blockEntity.getBlockPos();
-        final SubLevel subLevel = tomsstoragesablefix$getSubLevel(level, worldPosition);
-        if (subLevel == null) {
+        final SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !container.inBounds(worldPosition)) {
             // Keep vanilla behavior
             return;
         }
 
-        if (level.getBlockEntity(worldPosition) != blockEntity) {
+        final LevelPlot plot = container.getPlot(new ChunkPos(worldPosition));
+        if (plot == null) {
+            return;
+        }
+
+        final SubLevel subLevel = plot.getSubLevel();
+        if (subLevel == null || subLevel.isRemoved()) {
+            return;
+        }
+
+        final net.minecraft.world.level.chunk.LevelChunk chunk = container.getChunk(new ChunkPos(worldPosition));
+        if (chunk == null || chunk.getBlockEntity(worldPosition) != blockEntity) {
             cir.setReturnValue(false);
             return;
         }
@@ -98,24 +109,5 @@ public abstract class StorageTerminalBlockEntityMixin {
         final double distanceSquared = dx * dx + dy * dy + dz * dz;
 
         cir.setReturnValue(!(distanceSquared > (double) d * d));
-    }
-
-    private static SubLevel tomsstoragesablefix$getSubLevel(Level level, BlockPos pos) {
-        final SubLevelContainer container = SubLevelContainer.getContainer(level);
-        if (container == null || !container.inBounds(pos)) {
-            return null;
-        }
-
-        final LevelPlot plot = container.getPlot(new ChunkPos(pos));
-        if (plot == null) {
-            return null;
-        }
-
-        final SubLevel subLevel = plot.getSubLevel();
-        if (subLevel == null || subLevel.isRemoved()) {
-            return null;
-        }
-
-        return subLevel;
     }
 }
