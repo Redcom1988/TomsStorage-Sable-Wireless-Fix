@@ -1,0 +1,29 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "tomsstoragesablefix"
+version = "1.0"
+displayName = "Tom's Storage Sable Wireless Fix"
+authors = "Redcom1988"
+description = '''Fixes Tom's Simple Storage wireless terminal range checks for Sable sub-levels.'''
+logoFile = "icon.png"
+logoBlur = false
+
+[[mixins]]
+config = "tomsstoragesablefix.mixins.json"
+
+[[dependencies.tomsstoragesablefix]]
+modId = "toms_storage"
+type = "required"
+versionRange = "[2.0.8,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.tomsstoragesablefix]]
+modId = "sable"
+type = "required"
+versionRange = "[2.0.0,)"
+ordering = "AFTER"
+side = "BOTH"

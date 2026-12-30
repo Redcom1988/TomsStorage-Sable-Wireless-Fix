@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.redcom1988.tomsstoragesablefix.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "StorageTerminalBlockEntityMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
