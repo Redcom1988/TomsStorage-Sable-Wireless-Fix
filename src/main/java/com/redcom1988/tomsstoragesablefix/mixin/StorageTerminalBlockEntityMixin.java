@@ -9,9 +9,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
@@ -19,12 +19,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 
 @Mixin(value = StorageTerminalBlockEntity.class, remap = false)
 public abstract class StorageTerminalBlockEntityMixin {
-
-    @Shadow
-    protected Level level;
-
-    @Shadow
-    protected BlockPos worldPosition;
 
     @Redirect(
             method = "canInteractWith",
@@ -39,6 +33,10 @@ public abstract class StorageTerminalBlockEntityMixin {
             double x,
             double y,
             double z) {
+
+        final BlockEntity blockEntity = (BlockEntity) (Object) this;
+        final Level level = blockEntity.getLevel();
+        final BlockPos worldPosition = blockEntity.getBlockPos();
 
         if (level != null) {
             final SubLevelContainer container = SubLevelContainer.getContainer(level);
