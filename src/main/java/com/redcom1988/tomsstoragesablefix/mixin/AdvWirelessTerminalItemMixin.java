@@ -1,5 +1,6 @@
 package com.redcom1988.tomsstoragesablefix.mixin;
 
+import com.redcom1988.tomsstoragesablefix.LegacyBindingStore;
 import com.tom.storagemod.Content;
 import com.tom.storagemod.StorageTags;
 import com.tom.storagemod.block.entity.StorageTerminalBlockEntity;
@@ -11,6 +12,7 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.plot.LevelPlot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -18,9 +20,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -43,61 +44,18 @@ public abstract class AdvWirelessTerminalItemMixin {
             CallbackInfoReturnable<InteractionResult> cir) {
 
         final WorldPos pos = stack.get(Content.boundPosComponent.get());
-        if (pos == null) {
+        if (pos == null || worldIn.isClientSide) {
             return;
         }
 
-        if (worldIn.isClientSide) {
-            cir.setReturnValue(InteractionResult.CONSUME);
+        final MinecraftServer server = worldIn.getServer();
+        if (server == null) {
             return;
         }
 
-        if (worldIn.getServer() == null) {
-            return;
-        }
-
-        final ServerLevel termWorld = worldIn.getServer().getLevel(pos.dim());
-        if (termWorld == null) {
-            return;
-        }
-
-        final SubLevelContainer container = SubLevelContainer.getContainer(termWorld);
-        if (container == null) {
-            return;
-        }
-
-        final BlockPos boundPos = tomsstoragesablefix$resolveSubLevelPos(container, pos.pos());
-        if (boundPos == null) {
+        StorageTerminalBlockEntity terminal = findTerminal(server, pos);
+        if (terminal == null) {
             // Keep vanilla behavior
-            return;
-        }
-
-        final LevelPlot plot = container.getPlot(new ChunkPos(boundPos));
-        if (plot == null) {
-            return;
-        }
-
-        final SubLevel subLevel = plot.getSubLevel();
-        if (subLevel == null || subLevel.isRemoved()) {
-            return;
-        }
-
-        final LevelChunk chunk = container.getChunk(new ChunkPos(boundPos));
-        if (chunk == null) {
-            playerIn.displayClientMessage(Component.translatable("chat.toms_storage.terminal_not_loaded"), true);
-            cir.setReturnValue(InteractionResult.PASS);
-            return;
-        }
-
-        final BlockState state = chunk.getBlockState(boundPos);
-        if (!state.is(StorageTags.REMOTE_ACTIVATE)) {
-            playerIn.displayClientMessage(Component.translatable("chat.toms_storage.terminal_invalid_block"), true);
-            cir.setReturnValue(InteractionResult.PASS);
-            return;
-        }
-
-        final BlockEntity blockEntity = chunk.getBlockEntity(boundPos);
-        if (!(blockEntity instanceof StorageTerminalBlockEntity terminal)) {
             return;
         }
 
@@ -110,19 +68,79 @@ public abstract class AdvWirelessTerminalItemMixin {
         }
     }
 
-    private static BlockPos tomsstoragesablefix$resolveSubLevelPos(
-            SubLevelContainer container,
-            BlockPos boundPos) {
+    private static StorageTerminalBlockEntity findTerminal(MinecraftServer server, WorldPos pos) {
+        final ServerLevel termWorld = server.getLevel(pos.dim());
+        if (termWorld != null) {
+            final SubLevelContainer container = SubLevelContainer.getContainer(termWorld);
 
-        if (container.inBounds(boundPos)) {
-            return boundPos;
+            // Sublevel plot position
+            if (container != null && container.inBounds(pos.pos())) {
+                final StorageTerminalBlockEntity terminal = getSubLevelTerminal(container, pos.pos());
+                if (terminal != null) {
+                    return terminal;
+                }
+            }
+
+            // World position of a sublevel terminal (old bindings)
+            if (container != null) {
+                final BlockPos plotPos = resolveWorldPosToPlot(container, pos.pos());
+                if (plotPos != null) {
+                    final StorageTerminalBlockEntity terminal = getSubLevelTerminal(container, plotPos);
+                    if (terminal != null) {
+                        return terminal;
+                    }
+                }
+            }
         }
 
-        // Old bindings can store the world position of a terminal that is now in a sublevel.
-        final org.joml.Vector3d worldCenter = new org.joml.Vector3d(
-                boundPos.getX() + 0.5D,
-                boundPos.getY() + 0.5D,
-                boundPos.getZ() + 0.5D);
+        // Bindings recorded before Sable assembled or disassembled the terminal
+        final LegacyBindingStore.Entry entry = LegacyBindingStore.get(server).resolve(pos.dim(), pos.pos());
+        if (entry != null) {
+            final ServerLevel mappedWorld = server.getLevel(entry.toDim());
+            if (mappedWorld != null) {
+                final SubLevelContainer mappedContainer = SubLevelContainer.getContainer(mappedWorld);
+                if (mappedContainer != null && mappedContainer.inBounds(entry.toPos())) {
+                    final StorageTerminalBlockEntity terminal = getSubLevelTerminal(mappedContainer, entry.toPos());
+                    if (terminal != null) {
+                        return terminal;
+                    }
+                }
+
+                if (mappedWorld.getBlockState(entry.toPos()).is(StorageTags.REMOTE_ACTIVATE)
+                        && mappedWorld.getBlockEntity(entry.toPos()) instanceof StorageTerminalBlockEntity terminal) {
+                    return terminal;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static StorageTerminalBlockEntity getSubLevelTerminal(SubLevelContainer container, BlockPos plotPos) {
+        final ChunkPos chunkPos = new ChunkPos(plotPos);
+        final LevelPlot plot = container.getPlot(chunkPos);
+        if (plot == null) {
+            return null;
+        }
+
+        final SubLevel subLevel = plot.getSubLevel();
+        if (subLevel == null || subLevel.isRemoved()) {
+            return null;
+        }
+
+        final LevelChunk chunk = container.getChunk(chunkPos);
+        if (chunk == null) {
+            return null;
+        }
+
+        return chunk.getBlockEntity(plotPos) instanceof StorageTerminalBlockEntity terminal ? terminal : null;
+    }
+
+    private static BlockPos resolveWorldPosToPlot(SubLevelContainer container, BlockPos worldPos) {
+        final Vector3d worldCenter = new Vector3d(
+                worldPos.getX() + 0.5D,
+                worldPos.getY() + 0.5D,
+                worldPos.getZ() + 0.5D);
 
         for (final SubLevel subLevel : container.getAllSubLevels()) {
             if (subLevel == null || subLevel.isRemoved()) {
@@ -132,7 +150,7 @@ public abstract class AdvWirelessTerminalItemMixin {
                 continue;
             }
 
-            final org.joml.Vector3d localPos = new org.joml.Vector3d(worldCenter);
+            final Vector3d localPos = new Vector3d(worldCenter);
             subLevel.logicalPose().transformPositionInverse(localPos);
             final BlockPos plotPos = BlockPos.containing(localPos.x, localPos.y, localPos.z);
             if (container.inBounds(plotPos)) {
